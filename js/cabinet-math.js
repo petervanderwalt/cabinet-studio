@@ -3,7 +3,7 @@ import { runnerSettings } from './runner-layout.js?v=20261105g';
 import { frontLayout, drawerBoxBounds, rearInset } from './front-layout.js?v=20261105j';
 import { doorDetailPath, doorSlatPaths } from './door-detail.js?v=20261020o';
 import { splitStockAppearance } from './material-presets.js?v=20261106aq';
-import { hardwareWarnings, selectedHardware } from './hardware-library.js?v=20261106aq';
+import { hardwareWarnings, selectedHardware } from './hardware-library.js?v=20261209a';
 import { HARDWARE_MODELS, handleModelPlacement } from './hardware-models.js?v=20261106aq';
 import { addRunnerPreviews } from './runner-preview.js?v=20261106aq';
 import { addHingeHardware } from './hinge-layout.js?v=20261106aq';
@@ -36,10 +36,32 @@ export const DEFAULT_VALUES = {
 };
 
 export function inferFrontMode(cabinet) {
+  if (['drawer-door', 'sink', 'blind', 'corner'].includes(cabinet?.variant)) return 'doors';
   const explicitMode = cabinet?.front?.mode;
   if (explicitMode === 'doors' || explicitMode === 'drawers') return explicitMode;
   if ((cabinet?.drawers?.count ?? 0) > 0) return 'drawers';
   return 'doors';
+}
+
+export const CABINET_TYPES = [
+  ['wall:doors', 'Wall Cabinet'],
+  ['wall:drawers', 'Wall Cabinet, Drawers'],
+  ['wall:blind', 'Wall Cabinet, Blind Corner'],
+  ['wall:corner', 'Wall Cabinet, 90° Corner'],
+  ['base:doors', 'Base Cabinet, Doors'],
+  ['base:drawers', 'Base Cabinet, Drawers'],
+  ['base:drawer-door', 'Base Cabinet, Drawer & Doors'],
+  ['base:sink', 'Base Cabinet, Sink'],
+  ['base:blind', 'Base Cabinet, Blind Corner'],
+  ['base:corner', 'Base Cabinet, 90° Corner'],
+];
+
+export function cabinetTypeKey(config) {
+  return `${config.category}:${config.variant && config.variant !== 'standard' ? config.variant : inferFrontMode(config)}`;
+}
+
+export function cabinetTypeLabel(config) {
+  return CABINET_TYPES.find(([key]) => key === cabinetTypeKey(config))?.[1] ?? 'Cabinet';
 }
 
 function isWallCabinet(cabinet) {
@@ -54,6 +76,11 @@ export function defaultCabinet() {
   return {
     id: 'cabinet-1',
     category: 'base',
+    variant: 'standard',
+    upperFrontHeight: 150,
+    blindSide: 'right',
+    blindWidth: 350,
+    cornerLegDepth: 350,
     front: { mode: 'doors' },
     construction: 'frameless',
     width: 800,
@@ -112,10 +139,16 @@ export function defaultCabinet() {
 }
 
 /**
- * @param {import('./cabinet-math.js?v=20261105j').Cabinet} cabinet
- * @returns {import('./cabinet-math.js?v=20261105j').Panel[]}
+ * @param {import('./cabinet-math.js?v=20261209a').Cabinet} cabinet
+ * @returns {import('./cabinet-math.js?v=20261209a').Panel[]}
  */
 export function computePanels(cabinet) {
+  if (cabinet.variant === 'sink') cabinet = { ...cabinet, hasTop: false };
+  if (cabinet.variant === 'drawer-door') cabinet = { ...cabinet, construction: 'frameless', front: { mode: 'doors' } };
+  const blind = cabinet.variant === 'blind';
+  const blindHinge = cabinet.blindSide === 'left' ? 'right' : 'left';
+  const blindWidth = cabinet.blindWidth ?? 350;
+  if (blind) cabinet = { ...cabinet, hasTop: cabinet.category === 'wall' || cabinet.hasTop, front: { mode: 'doors' }, doors: { ...cabinet.doors, count: 1, hingeSide: blindHinge } };
   const panels = [];
 
   const T = cabinet.materials.caseThickness;
@@ -160,20 +193,32 @@ export function computePanels(cabinet) {
   const H = cabinet.height;
   const D = cabinet.depth;
   const frontMode = inferFrontMode(cabinet);
-  const drawerCount = frontMode === 'drawers' ? (cabinet.drawers?.count ?? 0) : 0;
-  const doorCount = frontMode === 'doors' ? (cabinet.doors?.count ?? 0) : 0;
-  const shelfCount = frontMode === 'doors' ? (cabinet.shelves?.count ?? 0) : 0;
+  const mixed = cabinet.variant === 'drawer-door';
+  const sink = cabinet.variant === 'sink';
+  const splitFront = mixed || sink;
+  const upperHeight = cabinet.upperFrontHeight ?? 150;
+  const upperBottom = front.top - upperHeight;
+  const doorHeight = splitFront ? upperBottom - g - front.bottom : front.height;
+  if (typeDimensionWarning(cabinet, front)) return [];
+  const drawerCount = mixed ? 1 : !splitFront && frontMode === 'drawers' ? (cabinet.drawers?.count ?? 0) : 0;
+  const drawerHeights = mixed || sink ? [upperHeight] : cabinet.drawers.heights;
+  const drawerBottom = splitFront ? upperBottom : front.bottom;
+  const doorCount = splitFront || frontMode === 'doors' ? (cabinet.doors?.count ?? 0) : 0;
+  const shelfCount = !sink && (mixed || frontMode === 'doors') ? (cabinet.shelves?.count ?? 0) : 0;
 
   const sideDepth = isInset ? D : Math.max(0, D - Td);
   const ffDepthOff = isFrameless ? 0 : T; // face frame occupies front T mm
   const isGroovedBack = cabinet.backMount === 'grooved-in';
   const backFrontZ = sideDepth - rearInset(cabinet);
   const interiorDepth = Math.max(0, backFrontZ - front.boxFront);
+  const shelfFrontZ = front.boxFront + (blind ? Td : 0);
   const runner = runnerSettings(cabinet);
   const sideMountRunner = hw.runnerMode === 'side-mount';
   const runnerFits = !sideMountRunner || (isFrameless && hw.runnerLength > 0 && hw.runnerLength + Math.max(3.2, runner.setback - front.boxFront) <= interiorDepth &&
     (hw.runnerPattern === 'custom' ? cabinet.drawers.sideClearance >= 0 : cabinet.drawers.sideClearance >= 12.7 && cabinet.drawers.sideClearance <= 13.5));
   const drawerDepth = Math.max(0, sideMountRunner ? (runnerFits ? hw.runnerLength : 0) : interiorDepth - 20);
+  const drawerBoardThickness = cabinet.drawers.sideThickness ?? 12;
+  const drawerDepthFits = drawerDepth > drawerBoardThickness * (mixed ? 2 : 1);
   const backBottomY = bottomY + T - grooveDepth;
   const backTopY = H - T + grooveDepth;
   const gHalf = g / 2;
@@ -203,6 +248,10 @@ export function computePanels(cabinet) {
       sizeX, sizeY, sizeZ,
       holes, notches, grooves, edgeBanding,
     };
+  }
+
+  if (cabinet.variant === 'corner') {
+    return computeCornerPanels(cabinet, makePanel);
   }
 
   const handle = hardwarePresets.find(p => p.category === 'handles');
@@ -346,12 +395,12 @@ export function computePanels(cabinet) {
     });
 
     // Drawer cabinets use runner reference holes instead of shelf pin rows.
-    if (drawerCount > 0 && cabinet.drawers.heights.length === drawerCount && sideCutDepth > 80) {
+    if (drawerCount > 0 && drawerDepthFits && drawerHeights.length === drawerCount && sideCutDepth > 80) {
       const slideHoleInset = Math.min(64, Math.max(20, drawerDepth * 0.18));
       const slideHoleXs = [slideHoleInset, drawerDepth / 2, drawerDepth - slideHoleInset];
-      let drawerYOffset = front.bottom;
+      let drawerYOffset = drawerBottom;
       for (let i = 0; i < drawerCount; i++) {
-        const dh = cabinet.drawers.heights[i];
+        const dh = drawerHeights[i];
         const bounds = drawerBoxBounds(cabinet, drawerYOffset, dh);
         const slideCenterY = sideMountRunner ? bounds.bottom + runner.height : bounds.center;
         const xs = sideMountRunner ? (runnerFits && runner.valid && bounds.height >= runner.height + runner.diameter / 2 + 2 ? runner.pattern.cabinet.map(x => x + runner.setback) : []) : (bounds.height >= 30 ? slideHoleXs : []);
@@ -362,13 +411,14 @@ export function computePanels(cabinet) {
         }
         drawerYOffset += dh + g;
       }
-    } else if (shelfCount > 0 && pinSpacing > 0 && H / pinSpacing < 10000 && pinSetback > 0 && sideCutDepth > pinSetback * 2 &&
+    }
+    const frontPinX = blind ? Math.max(pinSetback, shelfFrontZ - ffDepthOff + 10) : pinSetback;
+    if (shelfCount > 0 && pinSpacing > 0 && H / pinSpacing < 10000 && pinSetback > 0 && sideCutDepth > frontPinX + pinSetback &&
       (hw.shelfPinDepth == null || (hw.shelfPinDepth > 0 && hw.shelfPinDepth <= T - 2))) {
-      const frontPinX = pinSetback;
       const backPinX = sideCutDepth - pinSetback;
       const shelfPinBaseY = tkHeight > 0 ? tkHeight : T;
       const firstPinY = shelfPinBaseY + pinSpacing * 2;
-      const lastPinY = H - T - pinSpacing;
+      const lastPinY = (mixed ? upperBottom : H - T) - pinSpacing;
       for (let y = firstPinY; y <= lastPinY + 0.001; y += pinSpacing) {
         panel.holes.push({ x: frontPinX, y, diameter: hw.shelfPinDiameter ?? 5, purpose: 'shelf-pin', ...(hw.shelfPinDepth != null ? { depth: hw.shelfPinDepth, face: 'inside' } : {}) });
         panel.holes.push({ x: backPinX, y, diameter: hw.shelfPinDiameter ?? 5, purpose: 'shelf-pin', ...(hw.shelfPinDepth != null ? { depth: hw.shelfPinDepth, face: 'inside' } : {}) });
@@ -376,13 +426,13 @@ export function computePanels(cabinet) {
     }
 
     // Hinge mounting plate holes (on the 32mm line near the front edge)
-    if (doorCount > 0 && drawerCount === 0 && !incompatibleBlumCup && !skipGenericBlumPlate
+    if (doorCount > 0 && !incompatibleBlumCup && !skipGenericBlumPlate
       && hw.library?.hingePlate !== 'plate-hettich-9071575-d2' && !((['plate-37-32','plate-blum-173h7100','plate-hettich-9071570','plate-hettich-9071575','plate-hettich-9071576','plate-hettich-9071576-a2'].includes(hw.library?.hingePlate) || ['blum-inset','hettich-sensys-inset'].includes(hw.hingePlatePattern)) && !isFrameless)) {
       const hingeSide = cabinet.doors.hingeSide ?? 'both';
-      const needsHingePlates = hingeSide === 'both' || hingeSide === side;
+      const needsHingePlates = doorCount === 2 || (hingeSide === 'right' ? 'right' : 'left') === side;
       if (needsHingePlates) {
         const doorBottomY = front.bottom;
-        const doorH = front.height;
+        const doorH = doorHeight;
         const hingeCount = doorH > 1300 ? 3 : 2;
         const hingeVertPositions = hingeCount === 2 ? [100, doorH - 100] : [100, doorH / 2, doorH - 100];
         const hingePlateDepths = hw.hingePlateSecondRow === false
@@ -447,7 +497,7 @@ export function computePanels(cabinet) {
   // TOP PANEL or STRETCHERS
   // ============================================================
   const topOrStretcherW = W - 2 * T;
-  const topOrStretcherD = cabinet.hasTop ? sideDepth : stretcherDepth;
+  const topOrStretcherD = cabinet.hasTop ? sideDepth : sink ? Math.min(50, (sideDepth - ffDepthOff) / 3) : stretcherDepth;
 
   if (cabinet.hasTop) {
     const topWidth = capTop ? W : topOrStretcherW;
@@ -602,10 +652,10 @@ export function computePanels(cabinet) {
   if (shelfCount > 0) {
     const shelfThk = cabinet.shelves?.thickness ?? T;
     const shelfW = W - 2 * T;
-    const shelfD = rearInset(cabinet) > 0 ? Math.max(0, interiorDepth - 2) : interiorDepth;
+    const shelfD = Math.max(0, backFrontZ - shelfFrontZ - (rearInset(cabinet) > 0 ? 2 : 0));
     if (shelfW > 0 && shelfD > 0) {
       // Available interior height between bottom panel top and top/stretcher bottom
-      const shelfTopY = cabinet.hasTop ? H - T : H - T; // bottom of top panel/stretchers
+      const shelfTopY = mixed ? upperBottom - g : H - T;
       const shelfBottomY = bottomY + T; // top of bottom panel
       const availableH = shelfTopY - shelfBottomY;
       if (availableH > 0 && shelfCount > 0) {
@@ -623,7 +673,7 @@ export function computePanels(cabinet) {
             cutThickness: shelfThk,
             posX: W / 2,
             posY: sy,
-            posZ: front.boxFront + shelfD / 2,
+            posZ: shelfFrontZ + shelfD / 2,
             sizeX: shelfW,
             sizeY: shelfThk,
             sizeZ: shelfD,
@@ -742,14 +792,14 @@ export function computePanels(cabinet) {
   // ============================================================
   // DOORS  (skip if drawers fill the front)
   // ============================================================
-  if (doorCount > 0 && drawerCount === 0) {
-    const doorH = front.height;
+  if (doorCount > 0) {
+    const doorH = doorHeight;
 
     const centerGap = g;
 
     let doorWidths = [];
     if (doorCount === 1) {
-      doorWidths.push(front.width);
+      doorWidths.push(blind ? front.width - blindWidth - g : front.width);
     } else {
       const eachDoor = (front.width - centerGap) / 2;
       doorWidths.push(eachDoor, eachDoor);
@@ -773,7 +823,7 @@ export function computePanels(cabinet) {
       const isLeftDoor = i === 0;
       let doorPosX;
       if (doorCount === 1) {
-        doorPosX = W / 2;
+        doorPosX = blind ? front.left + dw / 2 + (blindHinge === 'right' ? blindWidth + g : 0) : W / 2;
       } else {
         const leftDoorX = front.left + doorWidths[0] / 2;
         const rightDoorX = W - front.left - doorWidths[1] / 2;
@@ -839,32 +889,46 @@ export function computePanels(cabinet) {
       panels.push(panel);
       panel.hingeSide = hingeSide;
     }
+    if (blind) {
+      const panelWidth = front.left + blindWidth - T;
+      const panelHeight = H - bottomY - 2 * T;
+      panels.push(makePanel({
+        id: 'blind-front', name: 'Fixed Blind Panel', type: 'fixed-front',
+        color: doorColor, materialLabel: doorMaterialLabel,
+        cutWidth: panelWidth, cutHeight: panelHeight, cutThickness: Td,
+        posX: blindHinge === 'right' ? T + panelWidth / 2 : W - T - panelWidth / 2,
+        posY: bottomY + T + panelHeight / 2, posZ: front.boxFront + Td / 2,
+        sizeX: panelWidth, sizeY: panelHeight, sizeZ: Td,
+        edgeBanding: { top: false, bottom: false, left: blindHinge === 'right', right: blindHinge === 'left' },
+      }));
+    }
   }
 
   // ============================================================
   // DRAWER FRONTS
   // ============================================================
-  if (drawerCount > 0 && cabinet.drawers.heights.length === drawerCount) {
+  const upperFrontCount = sink ? 1 : drawerCount;
+  if (upperFrontCount > 0 && drawerHeights.length === upperFrontCount) {
     // Drawer bank sits below the top clearance, above the bottom
     // Opening height for drawer bank = same as door opening height
     const drawerBankH = front.height;
-    const sumHeights = cabinet.drawers.heights.reduce((a, b) => a + b, 0);
+    const sumHeights = drawerHeights.reduce((a, b) => a + b, 0);
     const interDrawerGaps = (drawerCount - 1) * g;
 
-    if (Math.abs(sumHeights + interDrawerGaps - drawerBankH) < 1) {
+    if (splitFront || Math.abs(sumHeights + interDrawerGaps - drawerBankH) < 1) {
       const drawerW = front.width;
 
       const drawerBoxColor = 0xE4ECF8;
-      const drawerSideThk = cabinet.drawers.sideThickness ?? 12;
-      const drawerBackThk = cabinet.drawers.sideThickness ?? 12;
+      const drawerSideThk = drawerBoardThickness;
+      const drawerBackThk = drawerBoardThickness;
       const drawerBottomThk = cabinet.drawers.bottomThickness ?? 6;
       const drawerClr = cabinet.drawers.sideClearance ?? 10;
       const boxSideInset = isFrameless ? T : Math.max(T, cabinet.materials.faceFrameWidth);
       const interW = W - 2 * boxSideInset;
 
-      let yOffset = front.bottom;
-      for (let i = 0; i < drawerCount; i++) {
-        const dh = cabinet.drawers.heights[i];
+      let yOffset = drawerBottom;
+      for (let i = 0; i < upperFrontCount; i++) {
+        const dh = drawerHeights[i];
         const dy = yOffset + dh / 2;
         const box = drawerBoxBounds(cabinet, yOffset, dh);
         const boxH = box.height;
@@ -886,9 +950,9 @@ export function computePanels(cabinet) {
 
         // Drawer front
         panels.push(makePanel({
-          id: `drawer-${i + 1}`,
-          name: `Drawer Front ${i + 1}`,
-          type: 'drawer',
+          id: sink ? 'sink-false-front' : `drawer-${i + 1}`,
+          name: sink ? 'Sink False Front' : `Drawer Front ${i + 1}`,
+          type: sink ? 'fixed-front' : 'drawer',
           color: doorColor,
           materialLabel: drawerFrontMaterialLabel,
           cutWidth: drawerW,
@@ -910,12 +974,13 @@ export function computePanels(cabinet) {
           drawerFrontPanel.detailPathsClosed = false;
         }
         setDetailMachining(drawerFrontPanel, cabinet.drawers);
+        if (sink) continue;
         addHandleHoles(drawerFrontPanel, drawerW / 2, hw.drawerHandlePosition === 'center' ? dh / 2 : dh - drawerHandleTopOffset, false);
         drawerFrontPanel.drawDepth = drawerDepth;
 
         // Drawer left side
         const sideW = interW - 2 * drawerClr - 2 * drawerSideThk;
-        if (sideW > 0 && runnerFits && boxH >= 30) {
+        if (sideW > 0 && drawerDepthFits && runnerFits && boxH >= 30) {
           panels.push(makePanel({
             id: `drawer-${i + 1}-side-left`,
             name: `Drawer ${i + 1} Left Side`,
@@ -977,9 +1042,20 @@ export function computePanels(cabinet) {
             }));
           }
 
+          if (mixed) {
+            panels.push(makePanel({
+              id: 'drawer-1-inner-front', name: 'Drawer 1 Inner Front', type: 'drawer-box',
+              color: drawerBoxColor, materialLabel: drawerBoxMaterialLabel,
+              cutWidth: sideW, cutHeight: boxH, cutThickness: drawerSideThk,
+              posX: W / 2, posY: boxY, posZ: boxStartZ + drawerSideThk / 2,
+              sizeX: sideW, sizeY: boxH, sizeZ: drawerSideThk,
+            }));
+          }
+
           // Drawer bottom
           const bottomW = interW - 2 * drawerClr - 2 * drawerSideThk;
-          if (bottomW > 0 && drawerDepth > 0) {
+          const bottomD = drawerDepth - drawerBackThk - (mixed ? drawerSideThk : 0);
+          if (bottomW > 0 && bottomD > 0) {
             panels.push(makePanel({
               id: `drawer-${i + 1}-bottom`,
               name: `Drawer ${i + 1} Bottom`,
@@ -987,14 +1063,14 @@ export function computePanels(cabinet) {
               color: drawerBoxColor,
               materialLabel: drawerBottomMaterialLabel,
               cutWidth: bottomW,
-              cutHeight: drawerDepth,
+              cutHeight: bottomD,
               cutThickness: drawerBottomThk,
               posX: W / 2,
               posY: boxY - boxH / 2 + drawerBottomThk / 2,
-              posZ: boxCenterZ,
+              posZ: boxStartZ + (mixed ? drawerSideThk : 0) + bottomD / 2,
               sizeX: bottomW,
               sizeY: drawerBottomThk,
-              sizeZ: drawerDepth,
+              sizeZ: bottomD,
               edgeBanding: { top: false, bottom: false, left: false, right: false },
             }));
           }
@@ -1006,6 +1082,9 @@ export function computePanels(cabinet) {
   }
 
   const undermountRunnerWarnings=addUndermountRunnerPreparation(panels,cabinet,makePanel);
+  if (drawerCount > 0 && runnerFits && !drawerDepthFits && !panels.some(panel => panel.type === 'drawer-box')) {
+    boxWarnings.push('Increase cabinet depth to fit the drawer box and bottom.');
+  }
   const drillingWarnings = [];
   for (const panel of panels) {
     const invalidPurposes = new Set();
@@ -1045,6 +1124,8 @@ export function computePanels(cabinet) {
     const models = handleModelPlacement(panel, handle);
     if (models.length) (panel.hardwareModels ||= []).push(...models);
   }
+  if (sink) boxWarnings.push('Fit the false front with clips or brackets and locate plumbing openings on site.');
+  if (blind) boxWarnings.push('Secure the recessed blind panel from inside with cleats or brackets. Leave clearance for the adjoining cabinet and handle.');
   if (panels.length) panels[0].hardwareWarnings = [...new Set([...(panels[0].hardwareWarnings || []), ...hardwareWarnings(cabinet), ...boxWarnings, ...drillingWarnings, ...joineryWarnings, ...hingeWarnings,...undermountRunnerWarnings])];
   return panels;
 }
@@ -1055,6 +1136,172 @@ function faceFrameOpenings(cabinet) {
   return { innerW };
 }
 
+function typeDimensionWarning(cabinet, front) {
+  const gap = cabinet.reveal ?? DEFAULT_VALUES.reveal;
+  const t = cabinet.materials.caseThickness;
+  const toe = hasToeKick(cabinet) ? cabinet.toeKick.height : 0;
+  const upper = cabinet.upperFrontHeight ?? 150;
+  if (['drawer-door', 'sink'].includes(cabinet.variant)) {
+    if (!Number.isFinite(upper) || upper < (cabinet.variant === 'sink' ? 30 : 70) || front.height - upper - gap < 220) {
+      return 'Adjust the upper front height to leave at least 220 mm for the doors and enough height for the upper front.';
+    }
+  }
+  if (cabinet.variant === 'drawer-door') {
+    // Inset fronts consume the same depth inside the box as overlay fronts do outside it.
+    const boxDepth = cabinet.depth - cabinet.materials.doorThickness - rearInset(cabinet);
+    const mode = cabinet.hardware.runnerMode;
+    const depth = mode === 'side-mount' ? Math.min(boxDepth, cabinet.hardware.runnerLength)
+      : !mode || mode === 'reference' ? boxDepth - 20 : boxDepth;
+    if (!(depth > 2 * (cabinet.drawers.sideThickness ?? 12))) {
+      return 'Increase cabinet depth to fit the drawer front, back and bottom.';
+    }
+  }
+  if (!['corner', 'sink'].includes(cabinet.variant) && inferFrontMode(cabinet) === 'doors' && cabinet.shelves?.count > 0) {
+    const top = cabinet.variant === 'drawer-door' ? front.top - upper - gap : cabinet.height - t;
+    const count = cabinet.shelves.count;
+    const maxThickness = (top - toe - t) / (count === 1 ? 1 : (count + 1));
+    if (!(maxThickness >= (cabinet.shelves.thickness ?? t))) {
+      return 'Reduce shelf count or thickness to fit the available height.';
+    }
+  }
+  if (cabinet.variant === 'blind') {
+    const blind = cabinet.blindWidth ?? 350;
+    const { caseThickness: t, doorThickness: td } = cabinet.materials;
+    const toe = cabinet.category === 'base' ? cabinet.toeKick?.height ?? 0 : 0;
+    const backZ = cabinet.depth - (cabinet.overlay.type === 'inset' ? 0 : td) - rearInset(cabinet);
+    if (!Number.isFinite(blind) || blind < 50 || front.left + blind - t < 30
+      || front.width - blind - gap < 100 || front.height < 220 || cabinet.height - toe - 2 * t <= 0
+      || backZ < front.boxFront + td) {
+      return 'Allow room for the recessed blind panel and a door at least 100 mm wide and 220 mm high.';
+    }
+  }
+  if (cabinet.variant === 'corner') {
+    const { width, depth, height, materials, category, toeKick } = cabinet;
+    const leg = cabinet.cornerLegDepth ?? 350;
+    const toe = category === 'base' ? toeKick?.height ?? 0 : 0;
+    const setback = toe > 0 ? toeKick.setback : 0;
+    const { caseThickness: t, doorThickness: td } = materials;
+    if (![width, depth, height, leg, toe, gap, t, td, setback].every(Number.isFinite)
+      || t <= 0 || td <= 0 || toe < 0 || gap < 0 || setback < 0
+      || leg < Math.max(120, 4 * t, setback + 2 * t)
+      || Math.min(width, depth) - leg - cornerDoorAllowance(td, gap) - gap < Math.max(100, 2 * t)
+      || height - toe < Math.max(230, 3 * t)) {
+      return 'Adjust the corner dimensions to leave at least 100 mm for each door, 230 mm above the toe kick, and room for the carcass stock and toe-kick setback.';
+    }
+  }
+  return '';
+}
+
+function cornerDoorAllowance(thickness, gap) {
+  // The perpendicular leaf takes one thickness. Allow for the hinge's outward
+  // sweep at a 100 mm minimum leaf width and the fitted hinge's front offset.
+  return thickness + Math.max(0, Math.hypot(100, thickness + 1.5) - 100 + 1.7 - gap);
+}
+
+function computeCornerPanels(cabinet, makePanel) {
+  const { width, depth, height, category, materials } = cabinet;
+  const t = materials.caseThickness;
+  const leg = cabinet.cornerLegDepth ?? 350;
+  const x = width - leg;
+  const z = depth - leg;
+  const gap = cabinet.reveal ?? DEFAULT_VALUES.reveal;
+  const toe = category === 'base' ? cabinet.toeKick?.height ?? 0 : 0;
+  const setback = toe > 0 ? cabinet.toeKick.setback : 0;
+  const parts = [];
+  const warnings = [];
+  const caseMaterial = materials.caseMaterial || 'Carcass';
+
+  // Each face uses the standard one-door machining and hinges at its outer end.
+  for (const right of [false, true]) {
+    const side = right ? 'right' : 'left';
+    const faceWidth = (right ? z : x) - cornerDoorAllowance(materials.doorThickness, gap) - gap / 2;
+    const donor = computePanels({
+      ...cabinet, variant: 'standard', width: faceWidth, depth: leg - t + materials.doorThickness,
+      construction: 'frameless', overlay: { type: 'full-overlay' },
+      hasTop: false, backMount: 'applied-rear', front: { mode: 'doors' },
+      doors: { ...cabinet.doors, count: 1, hingeSide: side }, shelves: { count: 0 },
+      hardware: { ...cabinet.hardware, joineryType: 'none', library: { ...cabinet.hardware.library, joinery: 'none' } },
+    });
+    const end = donor.find(panel => panel.id === `side-${side}`);
+    const door = donor.find(panel => panel.id === 'door-1');
+    if (!end || !door) return [];
+    warnings.push(...(donor[0]?.hardwareWarnings || []));
+    door.id = right ? 'door-2' : 'door-1';
+    door.name = right ? 'Return Door' : 'Main Door';
+    end.name = right ? 'Return End' : 'Main End';
+    for (const panel of [end, door]) {
+      if (right) {
+        const localX = panel.posX;
+        panel.posX = x + panel.posZ;
+        panel.posZ = faceWidth - localX;
+        panel.rotationY = 90;
+      } else {
+        panel.posZ += z;
+      }
+      parts.push(panel);
+    }
+  }
+
+  function flat(id, name, x0, x1, z0, z1, y, thickness, notches = [], type = 'case') {
+    const w = x1 - x0, d = z1 - z0;
+    return makePanel({
+      id, name, type, color: 0xD6E1F2,
+      materialLabel: type === 'shelf' ? materials.shelfMaterial || caseMaterial : caseMaterial,
+      cutWidth: w, cutHeight: d, cutThickness: thickness,
+      posX: (x0 + x1) / 2, posY: y, posZ: (z0 + z1) / 2,
+      sizeX: w, sizeY: thickness, sizeZ: d, notches,
+    });
+  }
+
+  function upright(id, name, w, h, cx, cy, cz, rotationY = 0) {
+    return {
+      ...makePanel({
+        id, name, type: 'case', color: 0xD6E1F2, materialLabel: caseMaterial,
+        cutWidth: w, cutHeight: h, cutThickness: t,
+        posX: cx, posY: cy, posZ: cz, sizeX: w, sizeY: h, sizeZ: t,
+      }),
+      rotationY,
+    };
+  }
+
+  const recess = [{ x: 0, y: 0, width: x - t, height: z - t }];
+  parts.push(
+    upright('corner-back-main', 'Main Back', width - t, height - toe, (width - t) / 2, (height + toe) / 2, depth - t / 2),
+    upright('corner-back-return', 'Return Back', depth, height - toe, width - t / 2, (height + toe) / 2, depth / 2, 90),
+    flat('bottom', 'L-shaped Bottom', t, width - t, t, depth - t, toe + t / 2, t, recess),
+  );
+  if (category === 'wall' || cabinet.hasTop) {
+    parts.push(flat('top', 'L-shaped Top', t, width - t, t, depth - t, height - t / 2, t, recess));
+  } else {
+    const rail = Math.min(80, leg / 3);
+    parts.push(
+      flat('corner-rail-main', 'Main Front Stretcher', t, x + rail, z, z + rail, height - t / 2, t),
+      flat('corner-rail-return', 'Return Front Stretcher', x, x + rail, t, z, height - t / 2, t),
+      flat('corner-rail-back', 'Rear Stretcher', t, width - t, depth - t - rail, depth - t, height - t / 2, t),
+    );
+  }
+  if (toe > 0) {
+    const kickX = x + setback, kickZ = z + setback;
+    parts.push(
+      upright('toe-kick-main', 'Main Toe Kick', kickX, toe, kickX / 2 + t, toe / 2, kickZ + t / 2),
+      upright('toe-kick-return', 'Return Toe Kick', kickZ - t, toe, kickX + t / 2, toe / 2, (kickZ + t) / 2, 90),
+    );
+  }
+  const shelves = Math.min(20, Math.max(0, Math.floor(cabinet.shelves.count)));
+  const shelfThickness = cabinet.shelves.thickness ?? t;
+  const spacing = (height - toe - 2 * t) / (shelves + 1);
+  if (shelves && shelfThickness >= spacing) warnings.push('Corner shelves omitted because the configured thickness and count do not fit.');
+  else for (let i = 1; i <= shelves; i++) {
+    parts.push(flat(`shelf-${i}`, `L-shaped Shelf ${i}`, t, width - t, t, depth - t,
+      toe + t + spacing * i, shelfThickness, recess, 'shelf'));
+  }
+  parts[0].hardwareWarnings = [...new Set([
+    ...warnings,
+    '90° corner: use manual butt joints and support the fixed shelves with cleats. Open one door at a time and check handle clearance before fitting.',
+  ])];
+  return parts;
+}
+
 /**
  * Validate a cabinet config, returning array of warning strings.
  */
@@ -1063,8 +1310,10 @@ export function validateCabinet(cabinet) {
   const T = cabinet.materials.caseThickness;
   const Td = cabinet.materials.doorThickness;
   const nesting = cabinet.nesting || {};
+  const dimensionWarning = typeDimensionWarning(cabinet, frontLayout(cabinet));
+  if (dimensionWarning) warnings.push(dimensionWarning);
   const frontMode = inferFrontMode(cabinet);
-  const doorCount = frontMode === 'doors' ? (cabinet.doors?.count ?? 0) : 0;
+  const doorCount = cabinet.variant === 'blind' ? 1 : frontMode === 'doors' ? (cabinet.doors?.count ?? 0) : 0;
   const drawerCount = frontMode === 'drawers' ? (cabinet.drawers?.count ?? 0) : 0;
 
   if (cabinet.width < 100) warnings.push('Width too small (min ~100mm)');

@@ -633,11 +633,11 @@ export function hardwareWarnings(config) {
     warnings.push('Blum 71B3750 requires inset doors. Cup and plate bores omitted; choose a matching overlay hinge and plate.');
   }
   if (!drawers && (['plate-37-32','plate-blum-173h7100','plate-hettich-9071575','plate-hettich-9071576','plate-hettich-9071576-a2'].includes(hw.library?.hingePlate) || ['blum-inset','hettich-sensys-inset'].includes(hw.hingePlatePattern)) && config.construction !== 'frameless') warnings.push('The selected 37/32 plate preset requires a frameless carcass; plate bores omitted. Use the actual face-frame hinge drawing.');
-  if (!drawers && (config.shelves?.count ?? 0) > 0) {
+  if (!drawers && config.variant !== 'sink' && (config.shelves?.count ?? 0) > 0) {
     if (!(hw.shelfPinSpacing > 0) || config.height / hw.shelfPinSpacing >= 10000) warnings.push('Shelf pin pitch must be positive and produce fewer than 10000 rows; pin bores omitted.');
     if (!(hw.shelfPinDepth > 0 && hw.shelfPinDepth <= config.materials.caseThickness - 2) && hw.shelfPinDepth != null) warnings.push('Shelf pin depth must leave at least 2mm of material; pin bores omitted.');
   }
-  if (drawers && hw.runnerMode === 'side-mount') {
+  if ((drawers || config.variant === 'drawer-door') && hw.runnerMode === 'side-mount') {
     const depth = config.depth - (config.overlay.type === 'inset' ? 0 : config.materials.doorThickness)
       - rearInset(config) - frontLayout(config).boxFront;
     if (!(hw.runnerLength > 0 && hw.runnerLength + Math.max(3.2, runnerSettings(config).setback - frontLayout(config).boxFront) <= depth)) warnings.push('Selected runner is too long for the available cabinet depth; drawer boxes omitted.');

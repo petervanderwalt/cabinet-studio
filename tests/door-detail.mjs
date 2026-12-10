@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { defaultCabinet, computePanels } from '../js/cabinet-math.js';
 import { doorDetailPath, DOOR_DETAIL_STYLES } from '../js/door-detail.js';
 globalThis.window = {};
-const { panelToDxf, sheetToDxf } = await import('../js/dxf-writer.js');
+const { getPanelOutline, panelToDxf, sheetToDxf } = await import('../js/dxf-writer.js');
 for (const style of DOOR_DETAIL_STYLES) {
  const c = defaultCabinet(); c.doors.detailStyle = style; c.doors.detailInset = 60;
  const doors = computePanels(c).filter(p=>p.type==='door');
@@ -36,7 +36,7 @@ const { readFileSync } = await import('node:fs');
 const { runInNewContext } = await import('node:vm');
 const source = readFileSync(new URL('../js/main.js',import.meta.url),'utf8');
 const preview = source.slice(source.indexOf('function buildPanelPreviewSvg('), source.indexOf('\nfunction buildEdgeBandingLines('));
-const render = runInNewContext(`(${preview})`, {escapeHtml:s=>s,buildEdgeBandingLines:()=>''});
+const render = runInNewContext(`(${preview})`, {getPanelOutline,escapeHtml:s=>s,buildEdgeBandingLines:()=>''});
 for (const style of DOOR_DETAIL_STYLES) {
  const path = doorDetailPath(500,700,{detailStyle:style});
  const svg = render({name:'Door',cutWidth:500,cutHeight:700,detailPaths:path.length?[path]:[]});
@@ -92,7 +92,7 @@ assert.deepEqual(fullSlats.at(-1),[{x:500,y:0},{x:500,y:700}]);
 assert.deepEqual(doorSlatPaths(500,700,{detailInset:-1}),[]);
 const { lengthInput, readLength, setUnits, getUnits }=await import('../js/units.js?v=20261020h');
 const formSource=readFileSync(new URL('../js/form-ui.js',import.meta.url),'utf8');
-const method=formSource.slice(formSource.indexOf('  _routedDetailFields(group) {'),formSource.indexOf('  _drawerDetailFields() {'));
+const method=formSource.slice(formSource.indexOf('  _routedDetailFields(group,'),formSource.indexOf('  _drawerDetailFields() {'));
 const buildFields=runInNewContext(`({${method}})._routedDetailFields`,{lengthInput,getUnits});
 for(const units of ['metric','imperial']) {
  setUnits(units);

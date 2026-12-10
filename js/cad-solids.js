@@ -1,6 +1,6 @@
 import { addDetailCutters } from './detail-cutters.js?v=20261103c';
 import { makeBox, makeCylinder, makeCompound } from '../lib/cad/replicad.js?v=20261103c';
-import { panelVoids } from './panel-solid.js';
+import { panelVoids } from './panel-solid.js?v=20261209a';
 import { panelBores } from './panel-bores.js?v=20261103c';
 
 export function buildCadPanel(p) {
@@ -50,5 +50,7 @@ export function buildCadPanel(p) {
 
 // STEP/CAD uses Z-up; the interactive viewer uses Y-up. Keep this a rotation.
 export function placeStepPart(solid, panel) {
-  return solid.clone().translate([panel.posX,panel.posY,panel.posZ]).rotate(90,[0,0,0],[1,0,0]);
+  let part = solid.clone();
+  if (panel.rotationY) part = part.rotate(panel.rotationY, [0,0,0], [0,1,0]);
+  return part.translate([panel.posX,panel.posY,panel.posZ]).rotate(90,[0,0,0],[1,0,0]);
 }

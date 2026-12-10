@@ -1,6 +1,6 @@
 import initOC from '../lib/cad/opencascade.js';
 import { setOC, exportSTEP } from '../lib/cad/replicad.js?v=20261103c';
-import { buildCadPanel, placeStepPart } from './cad-solids.js?v=20261103d';
+import { buildCadPanel, placeStepPart } from './cad-solids.js?v=20261209a';
 
 const ready = initOC({ print:()=>{}, locateFile: () => new URL('../lib/cad/replicad_single.wasm',import.meta.url).href }).then(setOC);
 let cache = new Map();

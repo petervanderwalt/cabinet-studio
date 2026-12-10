@@ -3,9 +3,9 @@ import { frontLayout } from './front-layout.js?v=20261105j';
 import { additionalDrawerHeight, distributeDrawerHeights } from './drawer-heights.js';
 import { dimension, formatLength, parseLength, getUnits, lengthInput, readLength, setUnits, unitLabel } from './units.js?v=20261020h';
 // form-ui.js - Build and manage the cabinet config form
-import { computePanels, defaultCabinet, inferFrontMode, validateCabinet } from './cabinet-math.js?v=20261106aq';
+import { CABINET_TYPES, cabinetTypeKey, computePanels, defaultCabinet, inferFrontMode, validateCabinet } from './cabinet-math.js?v=20261210a';
 import { applyGlobalMaterialSelections, defaultStockMaterials } from './material-presets.js?v=20261106aq';
-import { CONNECTOR_REFERENCES, HARDWARE_CATEGORIES, HARDWARE_LIBRARY, THIN_HINGE_SCREWS, applyHardwarePreset, hardwarePreset, selectedHardware } from './hardware-library.js?v=20261106aq';
+import { CONNECTOR_REFERENCES, HARDWARE_CATEGORIES, HARDWARE_LIBRARY, THIN_HINGE_SCREWS, applyHardwarePreset, hardwarePreset, selectedHardware } from './hardware-library.js?v=20261209a';
 
 const preparationOnlyRunners = new Set(['runner-richelieu-828', 'runner-blum-563h', 'runner-blum-563f', 'runner-blum-763h']);
 
@@ -48,6 +48,7 @@ function fittedHardwareConfig(config, preset) {
 const SECTION_ICONS = {
   'Cabinet Type': 'fa-cube',
   'Door Configuration': 'fa-door-open',
+  'Front Configuration': 'fa-door-open',
   'Drawer Configuration': 'fa-box-open',
   'Interior': 'fa-grip-lines-vertical',
   'Dimensions': 'fa-ruler-combined',
@@ -105,8 +106,8 @@ export class CabinetForm {
 
     this._buildSection(form, 'Cabinet Type', this._typeFields());
     const sections = [
-      ['front', this._frontMode() === 'drawers' ? 'Drawers' : 'Doors', this._frontDetailsTitle(), this._frontDetailsFields()],
-      ...(this._frontMode() === 'doors' ? [['interior', 'Interior', 'Interior', this._interiorFields()]] : []),
+      ['front', ['drawer-door', 'sink'].includes(this.config.variant) ? 'Fronts' : this._frontMode() === 'drawers' ? 'Drawers' : 'Doors', this._frontDetailsTitle(), this._frontDetailsFields()],
+      ...(this._frontMode() === 'doors' && this.config.variant !== 'sink' ? [['interior', 'Interior', 'Interior', this._interiorFields()]] : []),
       ['construction', 'Construction', 'Construction', this._constructionFields()],
       ['toe-kick', 'Toe kick', 'Toe Kick', this._toeKickFields()],
       ['overlay', 'Overlay', 'Overlay & Reveal', this._overlayFields()],
@@ -262,6 +263,7 @@ export class CabinetForm {
   }
 
   _frontDetailsTitle() {
+    if (['drawer-door', 'sink'].includes(this.config.variant)) return 'Front Configuration';
     return this._frontMode() === 'drawers' ? 'Drawer Configuration' : 'Door Configuration';
   }
 
@@ -288,6 +290,13 @@ export class CabinetForm {
     const defaults = defaultCabinet();
     const merged = this._deepMerge(defaults, data || {});
     merged.category = normalizeCategory(merged.category);
+    const variants = merged.category === 'base'
+      ? ['standard', 'drawer-door', 'sink', 'blind', 'corner']
+      : ['standard', 'blind', 'corner'];
+    if (!variants.includes(merged.variant)) merged.variant = 'standard';
+    if (['drawer-door', 'corner'].includes(merged.variant)) merged.construction = 'frameless';
+    if (merged.variant === 'corner') merged.overlay = { ...merged.overlay, type: 'full-overlay' };
+    if (merged.variant === 'sink') merged.hasTop = false;
     merged.front = { ...(merged.front || {}), mode: inferFrontMode(merged) };
     merged.doors = { ...defaults.doors, ...(merged.doors || {}) };
     merged.drawers = { ...defaults.drawers, ...(merged.drawers || {}) };
@@ -314,104 +323,72 @@ export class CabinetForm {
     return JSON.parse(JSON.stringify(config));
   }
 
-  _applyCategoryDimensions(nextCategory) {
-    const nextPreset = CATEGORY_DIMENSIONS[nextCategory];
-    if (!nextPreset) return;
-
-    const matchedPreset = Object.values(CATEGORY_DIMENSIONS).find((preset) => (
-      this.config.width === preset.width
-      && this.config.height === preset.height
-      && this.config.depth === preset.depth
-    ));
-
-    if (!matchedPreset) return;
-    if (matchedPreset.width === nextPreset.width
-      && matchedPreset.height === nextPreset.height
-      && matchedPreset.depth === nextPreset.depth) return;
-
-    this.config.width = nextPreset.width;
-    this.config.height = nextPreset.height;
-    this.config.depth = nextPreset.depth;
-  }
-
-  _syncDimensionInputs() {
-    if (!this.form) return;
-    const widthInput = this.form.querySelector('[data-key="width"]');
-    const heightInput = this.form.querySelector('[data-key="height"]');
-    const depthInput = this.form.querySelector('[data-key="depth"]');
-    if (widthInput) { widthInput.value = String(this.config.width); lengthInput(widthInput); }
-    if (heightInput) { heightInput.value = String(this.config.height); lengthInput(heightInput); }
-    if (depthInput) { depthInput.value = String(this.config.depth); lengthInput(depthInput); }
-  }
-
-  // ---- Field groups ----
-
   _typeFields() {
-    const cat = this._createSelect([
-      { value: 'base', label: 'Base' },
-      { value: 'wall', label: 'Wall' },
-    ], { 'data-key': 'category' });
-    cat.value = this.config.category;
+    const type = this._createSelect(CABINET_TYPES.map(([value, label]) => ({ value, label })), { 'aria-label': 'Cabinet type' });
+    const variant = this.config.variant;
+    type.value = cabinetTypeKey(this.config);
+    type.addEventListener('change', event => {
+      event.stopPropagation();
+      this.config = this.getConfig();
+      const [category, choice] = type.value.split(':');
+      const previous = this.config.category;
+      const previousVariant = this.config.variant;
+      const nextVariant = ['doors', 'drawers'].includes(choice) ? 'standard' : choice;
+      const preset = CATEGORY_DIMENSIONS[category];
 
-    cat.addEventListener('change', () => {
-      const hasTopChk = this.form?.querySelector('[data-key="hasTop"]');
-      if (hasTopChk) {
-        hasTopChk.checked = cat.value !== 'base';
-      }
-      this.config.category = cat.value;
-      this._applyCategoryDimensions(cat.value);
-      this._syncDimensionInputs();
-      if (this._frontMode() === 'drawers') {
-        const drawerCountInput = this.form?.querySelector('[data-key="drawers.count"]');
-        const drawerCount = Math.max(1, parseInt(drawerCountInput?.value ?? this.config.drawers.count, 10) || 1);
-        this.config.drawers.count = drawerCount;
-        this._autoDrawerHeights(drawerCount);
-        if (this._drawerHeightsDiv) {
-          this._renderDrawerHeights(this._drawerHeightsDiv);
+      if (nextVariant === 'corner') {
+        if (previousVariant !== 'corner' || category !== previous) {
+          const span = category === 'wall' ? 650 : 950;
+          this.config.width = span;
+          this.config.depth = span;
+          this.config.cornerLegDepth = category === 'wall' ? 320 : 560;
         }
+      } else if (previousVariant === 'corner') {
+        Object.assign(this.config, preset);
+      } else if (Object.entries(CATEGORY_DIMENSIONS[previous]).every(([key, value]) => this.config[key] === value)) {
+        Object.assign(this.config, preset);
       }
+      if (category !== previous || previousVariant === 'corner' || nextVariant === 'corner') this.config.hasTop = category === 'wall';
+      this.config.category = category;
+      this.config.variant = nextVariant;
+      this.config = this._normalizeConfig(this.config);
+      if (choice === 'drawers' && (category !== previous || previousVariant === 'corner') && this.config.drawers.count > 0) {
+        this._autoDrawerHeights(this.config.drawers.count);
+      }
+      this._setFrontMode(choice === 'drawers' ? 'drawers' : 'doors');
+      this.form.querySelector('[aria-label="Cabinet type"]').focus();
     });
-    const wrap = document.createElement('div');
-    wrap.className = 'mode-grid';
-    const mode = this._frontMode();
 
-    const doorsBtn = this._makeModeButton(
-      'fa-door-closed',
-      'Doors',
-      mode === 'doors'
-    );
-    doorsBtn.addEventListener('click', () => this._setFrontMode('doors'));
-
-    const drawersBtn = this._makeModeButton(
-      'fa-box-open',
-      'Drawers',
-      mode === 'drawers'
-    );
-    drawersBtn.addEventListener('click', () => this._setFrontMode('drawers'));
-
-    wrap.append(doorsBtn, drawersBtn);
-
-    const w = this._createInput('number', { 'data-key': 'width', value: this.config.width, min: 50, step: 1 });
-    const h = this._createInput('number', { 'data-key': 'height', value: this.config.height, min: 50, step: 1 });
-    const d = this._createInput('number', { 'data-key': 'depth', value: this.config.depth, min: 50, step: 1 });
-
-    return [
-      this._makeField('Category', cat),
-      this._makeField('Width', w, { unit: 'mm' }),
-      this._makeField('Height', h, { unit: 'mm' }),
-      this._makeField('Depth', d, { unit: 'mm' }),
-      wrap,
+    const length = (label, key, min = 50) => this._makeField(label, this._createInput('number', {
+      'data-key': key, value: this.config[key], min, step: 1,
+    }), { unit: 'mm' });
+    const fields = [
+      this._makeField('Cabinet type', type),
+      length(variant === 'corner' ? 'Main wall span' : 'Width', 'width'),
+      length('Height', 'height'),
+      length(variant === 'corner' ? 'Return wall span' : 'Depth', 'depth'),
     ];
+    if (variant === 'corner') fields.push(length('Leg depth', 'cornerLegDepth', 120));
+    if (variant === 'drawer-door' || variant === 'sink') fields.push(length(variant === 'sink' ? 'False front height' : 'Top drawer front height', 'upperFrontHeight', variant === 'sink' ? 30 : 70));
+    if (variant === 'blind') {
+      const side = this._createSelect([{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }], { 'data-key': 'blindSide', 'aria-label': 'Blind panel side' });
+      side.value = this.config.blindSide;
+      fields.push(length('Nominal blind section width', 'blindWidth'), this._makeField('Blind panel side', side));
+    }
+    return fields;
   }
 
   _frontDetailsFields() {
     if (this._frontMode() === 'drawers') {
       return this._drawerDetailFields();
     }
-    return this._doorDetailFields();
+    const split = ['drawer-door', 'sink'].includes(this.config.variant);
+    const fields = this._doorDetailFields(split ? 'Door routed detail' : undefined);
+    if (split) fields.push(...this._routedDetailFields('drawers', this.config.variant === 'sink' ? 'False front routed detail' : 'Drawer routed detail'));
+    return fields;
   }
 
-  _doorDetailFields() {
+  _doorDetailFields(detailLabel) {
     const doorCount = this._createSelect([
       { value: '1', label: '1 door' },
       { value: '2', label: '2 doors' },
@@ -427,13 +404,15 @@ export class CabinetForm {
 
     return [
       this._makeBlurb('Choose the door layout that suits this cabinet.'),
-      this._makeField('Door layout', doorCount),
-      this._makeField('Hinge side', hingeSide),
-      ...this._routedDetailFields('doors'),
+      ...(['blind', 'corner'].includes(this.config.variant) ? [] : [
+        this._makeField('Door layout', doorCount),
+        this._makeField('Hinge side', hingeSide),
+      ]),
+      ...this._routedDetailFields('doors', detailLabel),
     ];
   }
 
-  _routedDetailFields(group) {
+  _routedDetailFields(group, label = 'Routed detail') {
     const detailStyle = this._createSelect([
       { value: 'none', label: 'Plain (no detail)' },
       { value: 'slats', label: 'Vertical slats' },
@@ -486,7 +465,7 @@ export class CabinetForm {
     detailStyle.addEventListener('input', syncDetailFields);
     detailStyle.addEventListener('change', syncDetailFields);
     syncDetailFields();
-    return [this._makeField('Routed detail', detailStyle), insetField, sizeField, spacingField, toolField, depthField, angleField, diameterField];
+    return [this._makeField(label, detailStyle), insetField, sizeField, spacingField, toolField, depthField, angleField, diameterField];
   }
 
   _drawerDetailFields() {
@@ -529,18 +508,26 @@ export class CabinetForm {
       step: 1,
     });
     return [
-      this._makeBlurb('Choose how much shelf storage you want inside the cabinet.'),
+      this._makeBlurb(this.config.variant === 'corner' ? 'L-shaped shelves use fixed cleats.' : 'Choose how much shelf storage you want inside the cabinet.'),
       this._makeField('Number of shelves', count),
     ];
   }
 
   _constructionFields() {
+    if (this.config.variant === 'corner') {
+      const top = this._createInput('checkbox', { 'data-key': 'hasTop' });
+      top.checked = this.config.hasTop;
+      return [
+        this._makeBlurb('Frameless carcass with structural backs and manual butt joints.'),
+        ...(this.config.category === 'base' ? [this._makeField('Full L-shaped top', top)] : []),
+      ];
+    }
     const cons = this._createSelect([
       { value: 'frameless', label: 'Frameless (32mm system)' },
       { value: 'face-frame', label: 'Face-frame' },
     ], { 'data-key': 'construction' });
     cons.value = this.config.construction;
-    cons.querySelector('option[value="face-frame"]').disabled = this._frontMode() === 'drawers';
+    cons.querySelector('option[value="face-frame"]').disabled = this._frontMode() === 'drawers' || this.config.variant === 'drawer-door';
     cons.addEventListener('change', () => {
       this.config.construction = cons.value;
       if (this._frontMode() === 'drawers') this._autoDrawerHeights(this.config.drawers.count);
@@ -576,7 +563,7 @@ export class CabinetForm {
 
     const fields = [
       this._makeField('Construction', cons),
-      this._makeField('Full top panel (instead of stretchers)', hasTop),
+      ...(this.config.variant === 'sink' ? [] : [this._makeField('Full top panel (instead of stretchers)', hasTop)]),
       this._makeField('Back mount', backMount),
       ...(['rear-strip', 'rear-strips'].includes(this.config.backMount) ? [
         this._hardwareDimension('Mounting strip height', 'rearStripHeight', 80, null, 1),
@@ -850,7 +837,7 @@ export class CabinetForm {
     const reveal = this._createInput('number', { 'data-key': 'reveal', value: this.config.reveal, min: 0, step: 0.5 });
 
     return [
-      this._makeField('Overlay type', overlayType),
+      ...(this.config.variant === 'corner' ? [] : [this._makeField('Overlay type', overlayType)]),
       ...(this.config.overlay.type === 'inset' && this._frontMode() !== 'drawers' ? [this._makeBlurb('Inset doors need inset (fully cranked) hinges. Standard overlay hinges are not suitable. Choose inset hinge and plate defaults under Hardware, then verify against your hardware.')] : []),
       ...(this.config.overlay.type === 'partial-overlay' ? [this._makeField('Overlay on opening edge', amount, { unit: 'mm' })] : []),
       this._makeField('Reveal / gap', reveal, { unit: 'mm' }),
@@ -859,6 +846,9 @@ export class CabinetForm {
 
   _hardwareFields() {
     const fields = this._frontMode() === 'drawers' ? this._drawerHardwareFields() : this._doorHardwareFields();
+    if (this.config.variant === 'drawer-door') {
+      fields.push(...this._handlePositionFields('drawers'), ...this._drawerHardwareFields(false));
+    }
     const categoryForKey = key => key.startsWith('hardware.hingePlate') ? 'hingePlate'
       : key.startsWith('hardware.hingeBore') ? 'hingeCup' : key.startsWith('hardware.shelfPin') ? 'shelfPins'
       : ['hardware.handleHoleSpacing', 'hardware.handleType', 'hardware.handleHoleDiameter'].includes(key) ? 'handles'
@@ -892,7 +882,9 @@ export class CabinetForm {
   _hardwareLibraryFields(categories = null) {
     const fields = [];
     categories ||= this._frontMode() === 'drawers'
-      ? ['handles', 'runners'] : ['hingeCup', 'hingePlate', 'shelfPins', 'handles'];
+      ? ['handles', 'runners'] : ['hingeCup', 'hingePlate',
+        ...(['corner', 'sink'].includes(this.config.variant) ? [] : ['shelfPins']),
+        'handles', ...(this.config.variant === 'drawer-door' ? ['runners'] : [])];
     const selected = selectedHardware(this.config);
     const pairedPlate = selected.find(p => p.category === 'hingeCup')?.pairedPreset;
     const matchedPlate = pairedPlate && selected.find(p => p.id === pairedPlate);
@@ -1071,7 +1063,9 @@ export class CabinetForm {
     const plateTab = this._makeTabButton('fa-grip', 'Hinge Plate');
     const shelfTab = this._makeTabButton('fa-ellipsis-vertical', 'Shelf Pins');
     const handleTab = this._makeTabButton('fa-grip-lines', 'Handles');
-    tabBar.append(coreTab, plateTab, shelfTab);
+    const shelfPins = !['corner', 'sink'].includes(this.config.variant);
+    tabBar.append(coreTab, plateTab);
+    if (shelfPins) tabBar.append(shelfTab);
     if (customHandles) tabBar.append(handleTab);
 
     const coreContent = document.createElement('div');
@@ -1178,15 +1172,17 @@ export class CabinetForm {
     shelfTab.addEventListener('click', () => switchTab('shelf'));
     handleTab.addEventListener('click', () => switchTab('handle'));
 
-    container.append(tabBar, coreContent, plateContent, shelfContent, handleContent);
+    container.append(tabBar, coreContent, plateContent);
+    if (shelfPins) container.append(shelfContent);
+    container.append(handleContent);
     return [
       this._makeBlurb('Set hinge, shelf pin, and handle positions for this cabinet.'),
       container,
     ];
   }
 
-  _drawerHardwareFields() {
-    const customHandles = !selectedHardware(this.config).some(p => p.category === 'handles' && p.id);
+  _drawerHardwareFields(showHandles = true) {
+    const customHandles = showHandles && !selectedHardware(this.config).some(p => p.category === 'handles' && p.id);
     const customRunners = !selectedHardware(this.config).some(p => p.category === 'runners' && p.id);
     const container = document.createElement('div');
     container.className = 'tab-container hardware-tabs';
@@ -1304,9 +1300,9 @@ export class CabinetForm {
     return customHandles || customRunners ? [container] : [];
   }
 
-  _handlePositionFields() {
+  _handlePositionFields(mode = this._frontMode()) {
     if (this.config.hardware.handleType === 'none') return [];
-    if (this._frontMode() === 'doors') return [
+    if (mode === 'doors') return [
       this._hardwareDimension('Door handle edge offset', 'hardware.handleEdgeOffset', 40),
       this._hardwareDimension('Door handle centre height from bottom', 'hardware.doorHandleHeight', 100),
     ];
@@ -1337,19 +1333,6 @@ export class CabinetForm {
     ], { 'data-key': 'hardware.handleType', 'aria-label': 'Handle drilling' });
     type.value = this.config.hardware.handleType || 'pull';
     return [this._makeField('Handle drilling', type), this._hardwareDimension('Handle hole diameter', 'hardware.handleHoleDiameter', 5, 'handles')];
-  }
-
-  _makeModeButton(iconClass, title, active = false) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'mode-card' + (active ? ' active' : '');
-    button.innerHTML = `
-      <span class="mode-card-head">
-        <i class="fa-solid ${iconClass}" aria-hidden="true"></i>
-        <span>${title}</span>
-      </span>
-    `;
-    return button;
   }
 
   getConfig() {

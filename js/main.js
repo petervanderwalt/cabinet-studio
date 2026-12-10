@@ -1,11 +1,11 @@
-import { downloadCabinetStep } from './step-writer.js?v=20261103s';
+import { downloadCabinetStep } from './step-writer.js?v=20261209a';
 import { initTabletViews } from './tablet-ui.js?v=20261102a';
 import { dimension, formatLength, getUnits, lengthInput, readLength, stockDimension, unitLabel } from './units.js?v=20261020h';
 // main.js - Application entry point
-import { CabinetViewport } from './three-viewport.js?v=20261106as';
-import { CabinetForm } from './form-ui.js?v=20261106at';
-import { computePanels } from './cabinet-math.js?v=20261106aq';
-import { downloadManufacturingZip, downloadPanelDxf, downloadSheetDxf, downloadProjectFile } from './dxf-writer.js?v=20261106aq';
+import { CabinetViewport } from './three-viewport.js?v=20261210a';
+import { CabinetForm } from './form-ui.js?v=20261210a';
+import { computePanels } from './cabinet-math.js?v=20261210a';
+import { downloadManufacturingZip, downloadPanelDxf, downloadSheetDxf, downloadProjectFile, getPanelOutline } from './dxf-writer.js?v=20261210a';
 import { buildNestingPlan } from './nesting.js?v=20261105h';
 import { applyGlobalMaterialSelections, STOCK_FIELDS, STOCK_THICKNESSES, sharedStockChoices, splitStockAppearance } from './material-presets.js?v=20261106aq';
 import {
@@ -19,7 +19,7 @@ import {
   setActiveCabinet,
   updateActiveCabinetConfig,
   updateCabinetMeta,
-} from './project-io.js?v=20261106aq';
+} from './project-io.js?v=20261210a';
 
 let viewport = null;
 let form = null;
@@ -96,14 +96,17 @@ function init() {
     window.open('kitchen-layout.html', '_blank', 'noopener');
   });
 
-  document.getElementById('export-zip-btn').addEventListener('click', () => {
-    if (currentProjectPanels.length > 0 && currentConfig && currentProject) {
-      downloadManufacturingZip({
+  document.getElementById('export-zip-btn').addEventListener('click', async () => {
+    if (!currentConfig || !currentProject) return;
+    try {
+      await downloadManufacturingZip({
         panels: currentProjectPanels,
         config: currentConfig,
         project: currentProject,
         nestingPlan: currentNestingPlan,
       });
+    } catch (error) {
+      alert(`Manufacturing export failed: ${error.message}`);
     }
   });
 
@@ -973,9 +976,7 @@ function buildPanelPreviewSvg(panel) {
     const r = Math.max(1.5, (hole.diameter || 5) / 2);
     return `<circle cx="${hole.x}" cy="${hole.y}" r="${r}" fill="none" stroke="#444444" stroke-width="${strokeWidth}" />`;
   }).join('');
-  const notches = (panel.notches || []).map(notch => (
-    `<rect x="${notch.x}" y="${notch.y}" width="${notch.width}" height="${notch.height}" fill="#fafafa" stroke="#777777" stroke-width="${strokeWidth}" />`
-  )).join('');
+  const outline = getPanelOutline(panel).map(point => `${point.x},${point.y}`).join(' ');
   const grooves = (panel.grooves || []).map(groove => (
     `<rect x="${groove.x}" y="${groove.y}" width="${groove.width}" height="${groove.height}" fill="none" stroke="#555555" stroke-width="${strokeWidth}" stroke-dasharray="${strokeWidth * 3} ${strokeWidth * 2}" />`
   )).join('');
@@ -990,8 +991,7 @@ function buildPanelPreviewSvg(panel) {
 
   return `<svg class="panel-preview-svg" viewBox="${viewBox}" role="img" aria-label="${escapeHtml(panel.name)} preview">
     <g transform="translate(0 ${height}) scale(1 -1)">
-      <rect x="0" y="0" width="${width}" height="${height}" rx="${Math.min(width, height) * 0.015}" fill="#f0f0f0" stroke="#888888" stroke-width="${strokeWidth}" />
-      ${notches}
+      <path d="M ${outline} Z" fill="#f0f0f0" stroke="#888888" stroke-width="${strokeWidth}" />
       ${grooves}
       ${details}
       ${holes}

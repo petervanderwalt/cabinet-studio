@@ -1,6 +1,6 @@
 import { dimension, formatLength, isImperial, toDisplay, stockDimension, unitLabel } from './units.js?v=20261020h';
-import { inferFrontMode } from './cabinet-math.js?v=20261106aq';
-import { HARDWARE_CATEGORIES, hardwareBom, selectedHardware } from './hardware-library.js?v=20261106aq';
+import { cabinetTypeLabel, inferFrontMode } from './cabinet-math.js?v=20261210a';
+import { HARDWARE_CATEGORIES, hardwareBom, selectedHardware } from './hardware-library.js?v=20261209a';
 
 const JSZip = window.JSZip;
 
@@ -156,7 +156,7 @@ function traceOutlineWithNotches(width, height, notches) {
   return points;
 }
 
-function getPanelOutline(panel) {
+export function getPanelOutline(panel) {
   const width = Number(panel.cutWidth || 0);
   const height = Number(panel.cutHeight || 0);
   const notches = panel.notches || [];
@@ -324,24 +324,35 @@ function generateCabinetManifest(config, panels) {
   const lines = [];
   const date = new Date().toISOString().split('T')[0];
   const frontMode = inferFrontMode(config);
+  const doors = panels.filter(panel => panel.type === 'door');
+  const drawers = panels.filter(panel => panel.type === 'drawer');
+  const shelves = panels.filter(panel => panel.type === 'shelf');
   lines.push(`Cabinet Export - ${date}`);
   lines.push('='.repeat(50));
   lines.push('');
   lines.push('CONFIGURATION');
   lines.push(`  Category:         ${config.category}`);
-  lines.push(`  Front mode:       ${frontMode}`);
+  lines.push(`  Cabinet type:     ${cabinetTypeLabel(config)}`);
+  if (config.variant === 'corner') lines.push(`  Leg depth:        ${dimension(config.cornerLegDepth ?? 350)}`);
+  if (config.variant === 'blind') {
+    lines.push(`  Blind section:    ${config.blindSide ?? 'right'}, ${dimension(config.blindWidth ?? 350)} nominal`);
+    const blindPanel = panels.find(panel => panel.id === 'blind-front' || panel.id.endsWith('__blind-front'));
+    if (blindPanel) lines.push(`  Blind panel cut width: ${dimension(blindPanel.cutWidth)}`);
+  }
+  if (['drawer-door', 'sink'].includes(config.variant)) lines.push(`  Upper front:      ${dimension(config.upperFrontHeight ?? 150)}`);
+  if (!config.variant || config.variant === 'standard') lines.push(`  Front mode:       ${frontMode}`);
   lines.push(`  Width:            ${dimension(config.width)}`);
   lines.push(`  Height:           ${dimension(config.height)}`);
   lines.push(`  Depth:            ${dimension(config.depth)}`);
   lines.push(`  Construction:     ${config.construction}`);
-  lines.push(`  Back mount:       ${config.backMount}`);
-  lines.push(`  Has top:          ${config.hasTop}`);
+  lines.push(`  Back mount:       ${config.variant === 'corner' ? 'structural butt-jointed backs' : config.backMount}`);
+  lines.push(`  Has top:          ${panels.some(panel => panel.id === 'top' || panel.id.endsWith('__top'))}`);
   lines.push(`  Overlay type:     ${config.overlay?.type}`);
   lines.push(`  Overlay amount:   ${dimension(config.overlay?.amount)}`);
   lines.push(`  Reveal/gap:       ${dimension(config.reveal)}`);
   lines.push('');
   lines.push('TOE KICK');
-  if (config.toeKick) {
+  if (config.category !== 'wall' && config.toeKick?.height > 0) {
     lines.push(`  Height:           ${dimension(config.toeKick.height)}`);
     lines.push(`  Setback:          ${dimension(config.toeKick.setback)}`);
   } else {
@@ -349,13 +360,14 @@ function generateCabinetManifest(config, panels) {
   }
   lines.push('');
   lines.push('DOORS');
-  lines.push(`  Count:            ${config.doors?.count ?? 0}`);
-  lines.push(`  Hinge side:       ${config.doors?.hingeSide ?? '-'}`);
+  lines.push(`  Count:            ${doors.length}`);
+  lines.push(`  Hinge sides:      ${doors.map(door => door.hingeSide).join(', ') || '-'}`);
   lines.push('');
   lines.push('DRAWERS');
-  lines.push(`  Count:            ${config.drawers?.count ?? 0}`);
-  if (config.drawers?.count > 0) {
-    lines.push(`  Heights (top->):  ${config.drawers.heights?.map(dimension).join(', ') ?? '-'}`);
+  lines.push(`  Count:            ${drawers.length}`);
+  if (drawers.length > 0) {
+    const byHeight = [...drawers].sort((a, b) => b.posY - a.posY);
+    lines.push(`  Heights (top->):  ${byHeight.map(drawer => dimension(drawer.cutHeight)).join(', ')}`);
     lines.push(`  Side thickness:   ${dimension(config.drawers.sideThickness ?? '-')}`);
     lines.push(`  Bottom thickness: ${dimension(config.drawers.bottomThickness ?? '-')}`);
     lines.push(`  Side clearance:   ${dimension(config.drawers.sideClearance ?? '-')}`);
@@ -371,14 +383,14 @@ function generateCabinetManifest(config, panels) {
     lines.push('');
   }
   lines.push('SHELVES');
-  lines.push(`  Count:            ${config.shelves?.count ?? 0}`);
-  if (config.shelves?.count > 0) {
-    lines.push(`  Thickness:        ${dimension(config.shelves?.thickness ?? '-')}`);
+  lines.push(`  Count:            ${shelves.length}`);
+  if (shelves.length) {
+    lines.push(`  Thickness:        ${dimension(shelves[0].cutThickness)}`);
   }
   lines.push('');
   lines.push('MATERIALS');
   lines.push(`  Case thickness:   ${dimension(config.materials.caseThickness)}`);
-  lines.push(`  Back thickness:   ${dimension(config.materials.backThickness)}`);
+  lines.push(`  Back thickness:   ${dimension(config.variant === 'corner' ? config.materials.caseThickness : config.materials.backThickness)}`);
   lines.push(`  Door thickness:   ${dimension(config.materials.doorThickness)}`);
   if (config.construction === 'face-frame') {
     lines.push(`  Face frame width: ${dimension(config.materials.faceFrameWidth)}`);
@@ -424,6 +436,7 @@ function generateProjectManifest(project, panels, nestingPlan) {
   lines.push('CABINETS');
   for (const cabinet of project?.cabinets || []) {
     lines.push(`  ${cabinet.name}  x${cabinet.qty}`);
+    lines.push(`    ${cabinetTypeLabel(cabinet.config)}`);
     lines.push(`    ${formatLength(cabinet.config.width)} x ${formatLength(cabinet.config.height)} x ${dimension(cabinet.config.depth)}`);
     const parts = panels.filter(p => p.sourceCabinetId === cabinet.id && p.sourceCopyIndex === 1);
     lines.push(`    Hardware per cabinet (multiply by ${cabinet.qty}):`, ...hardwareManifest(cabinet.config, parts));
@@ -470,6 +483,14 @@ export function downloadProjectFile(project) {
 }
 
 export async function downloadManufacturingZip({ panels, config, project, nestingPlan }) {
+  const cabinetIds = new Set(panels.map(panel => panel.sourceCabinetId));
+  const singleCabinetPanels = panels.length > 0 && cabinetIds.size === 1 && cabinetIds.has(undefined)
+    && (!project || (project.cabinets.length === 1 && project.cabinets[0].id === config.id));
+  const emptyCabinets = singleCabinetPanels ? [] : (project?.cabinets || []).filter(cabinet => !cabinetIds.has(cabinet.id));
+  if (emptyCabinets.length) {
+    throw new Error(`No parts were generated for ${emptyCabinets.map(cabinet => cabinet.name).join(', ')}. Check cabinet dimensions and settings.`);
+  }
+  if (!panels.length) throw new Error('No cabinet parts were generated.');
   const zip = new JSZip();
 
   for (const panel of panels) {
@@ -486,7 +507,7 @@ export async function downloadManufacturingZip({ panels, config, project, nestin
   }
 
   const activeParts = panels.filter(p => p.sourceCabinetId === config.id && p.sourceCopyIndex === 1);
-  zip.file('manifest.txt', generateCabinetManifest(config, activeParts.length ? activeParts : panels));
+  zip.file('manifest.txt', generateCabinetManifest(config, singleCabinetPanels ? panels : activeParts));
   zip.file('project-manifest.txt', generateProjectManifest(project, panels, nestingPlan));
   zip.file('project.json', JSON.stringify(project, null, 2));
   zip.file('cabinet.json', JSON.stringify(config, null, 2));

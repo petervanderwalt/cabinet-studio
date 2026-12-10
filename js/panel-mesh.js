@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { panelSolidData } from './panel-solid.js';
+import { panelSolidData } from './panel-solid.js?v=20261209a';
 
 export function basicPanelGeometry(panel) {
   const solid = panelSolidData(panel, 0.02);

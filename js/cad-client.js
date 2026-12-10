@@ -2,7 +2,7 @@ let worker, sequence = 0;
 const pending = new Map();
 export function requestCad(type,panels,onProgress) {
   if (!worker) {
-    worker = new Worker(new URL('./cad-worker.js?v=20261103s',import.meta.url),{type:'module'});
+    worker = new Worker(new URL('./cad-worker.js?v=20261209a',import.meta.url),{type:'module'});
     worker.onmessage = ({data}) => {
       const task = pending.get(data.id);
       if (data.progress) { task?.onProgress?.(data.progress); return; }

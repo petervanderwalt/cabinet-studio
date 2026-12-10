@@ -1,11 +1,10 @@
-import { machinedPanelGeometry } from './panel-mesh.js';
+import { basicPanelGeometry, machinedPanelGeometry } from './panel-mesh.js?v=20261209a';
 import { explodedPanels } from './exploded-view.js';
 import { panelBores } from './panel-bores.js?v=20261103c';
-import { requestCad } from './cad-client.js?v=20261103s';
-import { panelSolidData } from './panel-solid.js';
+import { requestCad } from './cad-client.js?v=20261209a';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createPanelMaterial, disposePanelMaterial } from './viewport-materials.js';
+import { createPanelMaterial, disposePanelMaterial } from './viewport-materials.js?v=20261209a';
 import { addHardwareModels } from './hardware-view.js?v=20261106as';
 
 export class CabinetViewport {
@@ -188,6 +187,11 @@ export class CabinetViewport {
     const state = this.animStates.get(panel.id);
     if (!state) return;
     state.target = state.target === 0 ? state.max : 0;
+    if (this._lastWasCorner && state.target > 0) {
+      for (const other of this.animStates.values()) {
+        if (other !== state) other.target = 0;
+      }
+    }
     this._requestRender();
   }
 
@@ -214,8 +218,10 @@ export class CabinetViewport {
   }
 
   update(panels, cabinetId = this._cabinetId) {
-    if (cabinetId !== this._cabinetId) this._explodedPoses = undefined;
-    const previousStates = cabinetId === this._cabinetId
+    const corner = panels.some(p => p.rotationY);
+    const sameCabinet = cabinetId === this._cabinetId && corner === this._lastWasCorner;
+    if (!sameCabinet) this._explodedPoses = undefined;
+    const previousStates = sameCabinet
       ? this._explodedPoses ?? new Map(this.animStates)
       : new Map();
     if (this.exploded) {
@@ -236,14 +242,21 @@ export class CabinetViewport {
     this.animStates.clear();
     this.interactiveMeshes = [];
 
+    if (!panels.length) {
+      this._readyRevision = null;
+      this._setCadStatus('No panels to preview.');
+      this._requestRender();
+      return;
+    }
+
     let minX = Infinity, maxX = -Infinity;
     let minY = Infinity, maxY = -Infinity;
     let minZ = Infinity, maxZ = -Infinity;
 
     for (const p of panels) {
-      const hx = p.sizeX / 2;
+      const hx = (p.rotationY ? p.sizeZ : p.sizeX) / 2;
       const hy = p.sizeY / 2;
-      const hz = p.sizeZ / 2;
+      const hz = (p.rotationY ? p.sizeX : p.sizeZ) / 2;
       minX = Math.min(minX, p.posX - hx);
       maxX = Math.max(maxX, p.posX + hx);
       minY = Math.min(minY, p.posY - hy);
@@ -259,12 +272,13 @@ export class CabinetViewport {
 
     this.controls.target.set(cx, cy, cz);
 
-    if (!this._lastSize || Math.abs(this._lastSize - size) > 50) {
+    if (!this._lastSize || Math.abs(this._lastSize - size) > 50 || corner !== this._lastWasCorner) {
       const dist = size * 1.8;
-      this.camera.position.set(cx + dist * 0.7, cy + dist * 0.6, cz - dist);
+      this.camera.position.set(cx + dist * (corner ? -0.7 : 0.7), cy + dist * 0.6, cz - dist);
       this._lastSize = size;
     }
     this.controls.update();
+    this._lastWasCorner = corner;
     this._updateFog();
 
     // Group drawer panels by drawer index
@@ -380,17 +394,21 @@ export class CabinetViewport {
   _addDoor(p) {
     const mesh = this._buildPanelMesh(p);
     const hingeSide = p.hingeSide || 'left';
-    const pivotX = hingeSide === 'left' ? p.posX - p.sizeX / 2 : p.posX + p.sizeX / 2;
     const sign = hingeSide === 'left' ? 1 : -1;
     const doorThickness = p.sizeZ || 18;
+    const placement = new THREE.Object3D();
+    placement.position.set(p.posX, p.posY, p.posZ);
+    placement.rotation.y = THREE.MathUtils.degToRad(p.rotationY || 0);
+    this.panelGroup.add(placement);
 
     const pivot = new THREE.Object3D();
-    const hingeZ = p.posZ + doorThickness / 2;
-    pivot.position.set(pivotX, p.posY, hingeZ);
-    this.panelGroup.add(pivot);
+    const pivotX = -sign * p.sizeX / 2;
+    const hingeZ = doorThickness / 2;
+    pivot.position.set(pivotX, 0, hingeZ);
+    placement.add(pivot);
 
-    const offsetX = hingeSide === 'left' ? p.sizeX / 2 : -p.sizeX / 2;
-    mesh.position.set(offsetX, 0, p.posZ - hingeZ);
+    mesh.position.set(-pivotX, 0, -hingeZ);
+    mesh.rotation.y = 0;
     pivot.add(mesh);
 
     this.animStates.set(p.id, {
@@ -453,21 +471,9 @@ export class CabinetViewport {
   }
 
   _buildPanelMesh(p) {
-    const hasNotch = p.notches && p.notches.length > 0;
-    let geometry;
-
-    if (p.grooves?.some(g => g.depth > 0) || (hasNotch && p.type === 'drawer-box' && p.id.endsWith('-back'))) {
-      // Avoid coplanar contact flicker at fitted rebate edges; cut sizes stay exact.
-      const solid = panelSolidData(p, 0.02);
-      geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(solid.positions, 3));
-      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(solid.uvs, 2));
-      geometry.computeVertexNormals();
-    } else if (hasNotch) {
-      geometry = this._buildNotchedGeometry(p);
-    } else {
-      geometry = new THREE.BoxGeometry(p.sizeX, p.sizeY, p.sizeZ);
-    }
+    const geometry = p.notches?.length || p.grooves?.some(g => g.depth > 0)
+      ? basicPanelGeometry(p)
+      : new THREE.BoxGeometry(p.sizeX, p.sizeY, p.sizeZ);
 
     const material = createPanelMaterial(p);
 
@@ -492,6 +498,7 @@ export class CabinetViewport {
       mesh.add(detail);
     }
     mesh.position.set(p.posX, p.posY, p.posZ);
+    mesh.rotation.y = THREE.MathUtils.degToRad(p.rotationY || 0);
     return mesh;
   }
 
@@ -636,34 +643,6 @@ export class CabinetViewport {
     }
   }
 
-  _buildNotchedGeometry(p) {
-    const notch = p.notches[0];
-    const pw = p.cutWidth;
-    const ph = p.cutHeight;
-    const pt = p.cutThickness;
-    const nw = notch.width;
-    const nh = notch.height;
-
-    const shape = new THREE.Shape();
-    shape.moveTo(pw, 0);
-    shape.lineTo(pw, ph);
-    shape.lineTo(0, ph);
-    shape.lineTo(0, nh);
-    shape.lineTo(nw, nh);
-    shape.lineTo(nw, 0);
-    shape.closePath();
-
-    const geom = new THREE.ExtrudeGeometry(shape, {
-      depth: pt,
-      bevelEnabled: false,
-    });
-
-    geom.translate(-pw / 2, -ph / 2, -pt / 2);
-    geom.rotateY(-Math.PI / 2);
-
-    return geom;
-  }
-
   _requestRender() {
     if (this._renderRequested || this._isDisposed) return;
     this._renderRequested = true;
@@ -676,7 +655,12 @@ export class CabinetViewport {
   _renderFrame() {
     const speed = 0.25;
     let hasActiveAnimation = false;
+    const closingCornerDoor = this._lastWasCorner && [...this.animStates.values()].some(state => state.target === 0 && state.current > 0);
     for (const state of this.animStates.values()) {
+      if (closingCornerDoor && state.target > 0 && state.current === 0) {
+        hasActiveAnimation = true;
+        continue;
+      }
       state.current += (state.target - state.current) * speed;
       if (Math.abs(state.current - state.target) < 0.001) {
         state.current = state.target;

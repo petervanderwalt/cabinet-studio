@@ -36,7 +36,10 @@ for (const construction of ['frameless','face-frame']) for (const category of ['
  const drawers = computePanels(c);
  const boxes = drawers.filter(p=>p.type==='drawer-box');
  assert.equal(boxes.length,12);
- for (const box of boxes) near(bounds(box)[2][1],bb[2][0]-20);
+ for (const box of boxes) {
+   const back = box.id.endsWith('-bottom') ? drawers.find(p => p.id === box.id.replace('-bottom', '-back')) : null;
+   near(bounds(box)[2][1], back ? bounds(back)[2][0] : bb[2][0]-20);
+ }
  const side = drawers.find(p=>p.id==='drawer-1-side-left');
  const wall = drawers.find(p=>p.id==='side-left');
  const refs = wall.holes.filter(h=>h.purpose==='drawer-runner-reference').slice(0,3);

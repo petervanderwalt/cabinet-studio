@@ -14,6 +14,10 @@ export function panelVoids(panel) {
     for (const n of p.notches || []) {
       voids.push([[n.x, n.x + n.width], [n.y, n.y + n.height], [0, p.sizeZ]]);
     }
+  } else if (p.sizeY === p.cutThickness && p.sizeZ === p.cutHeight) {
+    for (const n of p.notches || []) {
+      voids.push([[n.x, n.x + n.width], [0, p.sizeY], [n.y, n.y + n.height]]);
+    }
   }
   for (const g of p.grooves || []) {
     if (!(g.depth > 0)) continue;

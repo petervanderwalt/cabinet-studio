@@ -614,59 +614,8 @@
       color: var(--muted);
     }
 
-    .mode-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 6px;
-    }
-
-    .mode-card {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 4px;
-      width: 100%;
-      min-width: 0;
-      padding: 8px;
-      border-radius: 8px;
-      border: 1px solid rgba(109, 109, 109, 0.08);
-      background: rgba(251, 251, 251, 0.96);
-      color: var(--text);
-      cursor: pointer;
-      text-align: left;
-      transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, background 0.18s ease;
-    }
-
-    .mode-card:hover,
-    .mode-card:focus-visible {
-      border-color: rgba(109, 109, 109, 0.2);
-      box-shadow: none;
-      transform: none;
-      outline: none;
-    }
-
-    .mode-card.active {
-      background:
-        linear-gradient(180deg, rgba(137, 137, 137, 0.12), rgba(251, 251, 251, 0.98));
-      border-color: rgba(109, 109, 109, 0.28);
-      box-shadow: none;
-    }
-
-    .mode-card-head {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 11px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--teal);
-    }
-
-    .mode-card-copy {
-      font-size: 11px;
-      line-height: 1.4;
-      color: var(--muted);
+    .field:has(select[aria-label="Cabinet type"]) {
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .helper-card {
@@ -1818,6 +1767,6 @@
       </div>
     </div>
   </div>
-  <script type="module" src="js/main.js?v=20261106at"></script>
+  <script type="module" src="js/main.js?v=20261210a"></script>
 </body>
 </html>

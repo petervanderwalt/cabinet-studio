@@ -1,5 +1,5 @@
 import { defaultStockMaterials } from './material-presets.js?v=20261106aq';
-import { defaultCabinet, computePanels } from './cabinet-math.js?v=20261106aq';
+import { defaultCabinet, computePanels } from './cabinet-math.js?v=20261210a';
 
 const PROJECT_VERSION = 2;
 const LAYOUT_SPACING = 40;

@@ -13,31 +13,29 @@ button:hover { transform: none !important; }
 button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible {
   outline: 2px solid #555; outline-offset: 2px;
 }
-.topbar-btn, .settings-tabs button, .tab, .mode-card, .tablet-nav button,
+.topbar-btn, .settings-tabs button, .tab, .tablet-nav button,
 .nesting-setup-tabs button, .viewport-toggle, .viewport-copies, .export-row-btn {
   min-height: 44px; border: 1px solid #d9d9d9; border-radius: 8px;
   background: #fff; color: #252525; font-size: 12px; font-weight: 500;
   letter-spacing: normal; text-transform: none; box-shadow: none;
 }
 .topbar-btn { padding: 0 12px; }
-.topbar-btn:hover, .tab:hover, .mode-card:hover, .settings-tabs button:hover,
+.topbar-btn:hover, .tab:hover, .settings-tabs button:hover,
 .nesting-setup-tabs button:hover, .viewport-toggle:hover, .export-row-btn:hover {
   background: #f0f0f0; border-color: #888;
 }
 .topbar-btn-primary, .topbar-btn-primary:hover { background: #292929; color: #fff; border-color: #292929; }
 .topbar-btn-primary:hover { background: #444; }
-.settings-tabs, .mode-grid, .tab-bar, .nesting-setup-tabs, .tablet-nav {
+.settings-tabs, .tab-bar, .nesting-setup-tabs, .tablet-nav {
   background: #e3e3e3; padding: 4px; gap: 4px; border-radius: 10px;
 }
-.settings-tabs button, .mode-card, .tab, .nesting-setup-tabs button, .tablet-nav button {
+.settings-tabs button, .tab, .nesting-setup-tabs button, .tablet-nav button {
   background: transparent;
 }
 .settings-tabs button[aria-selected="true"], .tab.active, .mode-card.active,
 .nesting-setup-tabs button[aria-selected="true"], .tablet-nav button[aria-pressed="true"] {
   background: white; color: #252525; border-color: #777;
 }
-.mode-card { justify-content: center; align-items: center; }
-.mode-card-head { color: inherit; font-size: 12px; font-weight: 500; letter-spacing: normal; text-transform: none; }
 .form-section, .nesting-sheet-card { border-color: #dedede; border-radius: 10px; background: white; }
 .form-section-icon, .panel-info-head h3 i, .helper-card { background: #ededed; color: #555; border-color: #dedede; }
 .form-section h3, .panel-info-head h3 { color: #555; }

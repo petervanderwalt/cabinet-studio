@@ -1,4 +1,4 @@
-import { requestCad } from './cad-client.js?v=20261103s';
+import { requestCad } from './cad-client.js?v=20261209a';
 
 export async function downloadCabinetStep(panels, name) {
   const blob = await requestCad('step',panels);

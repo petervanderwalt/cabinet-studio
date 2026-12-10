@@ -1,4 +1,4 @@
-import { isDenseHingeStock, selectedHardware, thinHingeScrew } from './hardware-library.js?v=20261106aq';
+import { isDenseHingeStock, selectedHardware, thinHingeScrew } from './hardware-library.js?v=20261209a';
 
 // First checked assembly uses a fixed stock/reveal combination; preserve custom settings.
 export function addHingeHardware(panels, config) {

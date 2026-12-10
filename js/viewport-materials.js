@@ -40,7 +40,7 @@ function classifyMaterial(label = '') {
 
 function defaultGrainDirection(panel) {
   if (panel.type === 'drawer') return 'horizontal';
-  if (panel.type === 'door' || panel.type === 'back' || panel.type === 'face-frame') return 'vertical';
+  if (['door', 'back', 'face-frame', 'fixed-front'].includes(panel.type)) return 'vertical';
   return 'vertical';
 }
 

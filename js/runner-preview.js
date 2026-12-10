@@ -1,4 +1,4 @@
-import { selectedHardware } from './hardware-library.js?v=20261106aq';
+import { selectedHardware } from './hardware-library.js?v=20261209a';
 import { runnerSettings, runnerTravel } from './runner-layout.js?v=20261105g';
 import { panelBores } from './panel-bores.js?v=20261103c';
 import { QUADRO_2D, QUADRO_5D, quadroMountDepths, quadroSetback } from './blum-runner-layout.js?v=20261106aq';

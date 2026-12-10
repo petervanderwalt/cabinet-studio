@@ -49,6 +49,14 @@ rebuild.call(viewport,doors,'second');
 assert.equal(viewport.animStates.get('door-1').current,0);
 console.log('PASS: a cabinet rebuild retains each door pose without sharing it across cabinets');
 
+let emptyStatus;
+rebuild.call({
+  ...viewport, animStates: new Map(), controls: null,
+  _setCadStatus(message) { emptyStatus = message; },
+  _loadMachinedGeometry() { assert.fail('Empty cabinets need no CAD request'); },
+}, [], 'invalid');
+assert.equal(emptyStatus, 'No panels to preview.');
+
 const links={userData:{closedOnly:true},visible:true};
 const cup={userData:{openOnly:true},visible:false};
 const fixed={userData:{isHardwareModel:true},visible:true};
@@ -74,6 +82,7 @@ assert.equal(viewport.animStates.get('door-1').current,0);
 const addDoorSource = viewportSource.split('  _addDoor(p) {')[1].split('\n  }')[0];
 class PreviewObject {
   position = {set(){}};
+  rotation = {};
   children = [];
   add(child) { this.children.push(child); }
 }

@@ -71,9 +71,10 @@ Active goal expanded 2026-11-04: complete all supported Accuride 3832E lengths (
 - [ ] **Manufacturer discrepancies:** resolve the Quadro 2D middle fixing row (January 2025 drawing and STEP versus current product pages). Resolve the Richelieu 828 rear-hook bore (Ø7 mm in the manufacturer drawing versus Ø8 × 12 mm in the Planit package) and identify the lock revision represented by the package mesh. Keep these checks tied to the exact article and drawing revision.
 - [ ] **Physical trials:** check screws, pilots, stock and seating on installed Blum and Hettich hinges. Fit the undermount runners and locks on actual drawers. Record the Quadro intermediate and drawer rail travel from the same cabinet-front datum and verify the MOVENTO spacer and lock seating on a 12 or 13 mm sub-front. Check pull and knob screw engagement on representative fronts.
 - [ ] **ProDecor source mismatches:** obtain article-specific CAD for Trento 9070121, Castra 9070013 and Monacum 9070957/9070958. The bulk archive disagrees with the catalogue on the Trento envelope, Castra fixing span and Monacum diameter. For Monacum, use the separate article selections in Hettich CAD since both product pages link to the same DWG/DXF archive. See the [hardware source notes](docs/hardware-library.md#hettich-trento-9070121-cad-discrepancy).
-- [ ] **Blind corners:** left/right blind panels, door handing, access clearances and compatible corner fittings.
+- [x] **Cabinet types:** drawer over doors, sink base, left/right wall and base blind corners, and L-shaped wall and base corners.
+- [ ] **Corner fitting options:** fixture-specific clearance checks and specialised blind-corner fittings.
 - [ ] **Appliance housings:** tall oven units, dishwasher bays and other appliance openings with model-specific clearances.
-- [ ] **Mixed fronts:** doors and drawers within the same cabinet, with matching internal divisions and hardware.
+- [ ] **Additional mixed fronts:** side-by-side layouts and multiple drawer rows over doors.
 - [ ] **Undermount drawers:** complete model-specific box construction, runners, locking devices and mounting preparation; see the existing hardware item below.
 - [ ] **Handle-free fronts:** J/G profiles and push-to-open, including the required panel recesses and clearances.
 - [ ] **Kitchen layout components:** worktops, fillers, end panels, sinks, hobs, appliance envelopes and storage fittings; include fit/clearance checks and wall placement.

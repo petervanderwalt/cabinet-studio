@@ -1,12 +1,12 @@
-import { computePanels } from './cabinet-math.js?v=20261106aq';
-import { requestCad } from './cad-client.js?v=20261103s';
-import { basicPanelGeometry, machinedPanelGeometry } from './panel-mesh.js';
-import { createPanelMaterial, disposePanelMaterial } from './viewport-materials.js';
+import { cabinetTypeLabel, computePanels } from './cabinet-math.js?v=20261210a';
+import { requestCad } from './cad-client.js?v=20261209a';
+import { basicPanelGeometry, machinedPanelGeometry } from './panel-mesh.js?v=20261209a';
+import { createPanelMaterial, disposePanelMaterial } from './viewport-materials.js?v=20261209a';
 import { addHardwareModels } from './hardware-view.js?v=20261106as';
 import { formatLength, isImperial, lengthInput, readLength, setUnits, unitLabel } from './units.js?v=20261020h';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { downloadProjectFile } from './dxf-writer.js?v=20261106aq';
+import { downloadProjectFile } from './dxf-writer.js?v=20261210a';
 import {
   autoArrangeProject,
   createProjectFromConfig,
@@ -15,7 +15,7 @@ import {
   normalizeProject,
   updatePlacement,
   updateRoom,
-} from './project-io.js?v=20261106aq';
+} from './project-io.js?v=20261210a';
 
 const LAYOUT_SEED_KEY = 'cabinet-studio-layout-seed';
 const POSITION_SNAP = 10;
@@ -239,7 +239,7 @@ function renderInstanceList() {
       <button class="cabinet-row${instance.instanceId === selectedInstanceId ? ' active' : ''}" type="button" data-instance-id="${escapeHtml(instance.instanceId)}">
         <div class="cabinet-row-top">
           <span class="cabinet-row-name">${escapeHtml(instance.label)}</span>
-          <span class="cabinet-badge">${escapeHtml(instance.config.category)}</span>
+          <span class="cabinet-badge">${escapeHtml(cabinetTypeLabel(instance.config))}</span>
         </div>
         <div class="cabinet-row-meta">
           <span>${formatMm(pos.width)} × ${formatMm(pos.depth)} × ${formatMm(pos.height)} ${unitLabel()}</span>
@@ -278,14 +278,14 @@ function renderInspectorOnly() {
   fields.hidden = false;
 
   setInputValue('selected-name', selected.label);
-  setInputValue('selected-category', selected.config.category);
+  setInputValue('selected-category', cabinetTypeLabel(selected.config));
   setInputValue('selected-x-input', placement.x);
   setInputValue('selected-z-input', placement.z);
   setInputValue('selected-rotation-input', placement.rotation || 0);
   setInputValue('selected-size', `${formatMm(world.width)} x ${formatMm(world.depth)} x ${formatMm(world.height)} ${unitLabel()}`);
 
   overlayTitle.textContent = selected.label;
-  overlayCopy.textContent = `${capitalize(selected.config.category)} cabinet · X ${formatMm(placement.x)} ${unitLabel()} · Z ${formatMm(placement.z)} ${unitLabel()} · rotation ${placement.rotation || 0}°${currentSnapPreview?.label ? ` · snap: ${currentSnapPreview.label}` : ''}`;
+  overlayCopy.textContent = `X ${formatMm(placement.x)} ${unitLabel()} · Z ${formatMm(placement.z)} ${unitLabel()} · rotation ${placement.rotation || 0}°${currentSnapPreview?.label ? ` · snap: ${currentSnapPreview.label}` : ''}`;
 }
 
 function setInputValue(id, value) {
@@ -468,7 +468,7 @@ class KitchenLayoutViewport {
       const part = new THREE.Mesh(basicPanelGeometry(panel), createPanelMaterial(panel));
       const position = layoutPanelPosition(panel, size);
       part.position.set(position.x, position.y, position.z);
-      part.rotation.y = Math.PI;
+      part.rotation.y = Math.PI + (panel.rotationY || 0) * Math.PI / 180;
       part.userData.isCabinetPanel = true;
       this._addPanelEdges(part);
       mesh.userData.pendingHardware += addHardwareModels(part, panel, loaded => {
@@ -904,10 +904,6 @@ function clamp(value, min, max) {
 
 function formatMm(value) {
   return formatLength(value);
-}
-
-function capitalize(value) {
-  return value ? value.charAt(0).toUpperCase() + value.slice(1) : '';
 }
 
 function escapeHtml(value) {

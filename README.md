@@ -27,7 +27,12 @@ Planned enhancements and beta feedback are tracked in [TODO.md](TODO.md).
 
 ## Cabinet Layouts
 
-You can switch between open shelving, door-based cabinets, and drawer stacks without leaving the same design flow.
+Choose a type in **Cabinet Type**. Along with straight base and wall cabinets, Studio supports:
+
+- **Base Cabinet, Drawer & Doors** with a working top drawer and adjustable shelves behind the lower doors.
+- **Base Cabinet, Sink** with an open top, a fixed false front, and space behind the doors for plumbing. Fit the false front and cut plumbing openings on site.
+- **Blind corners** in base and wall versions, with a recessed fixed panel on either side and a door hinged at the outside end. Secure the panel from inside with cleats or brackets.
+- **90° corners** in base and wall versions, with independent main and return wall spans, a shared leg depth, and two doors that open one at a time. The bottom, fixed shelves, and any full top are single L-shaped parts. Use manual butt joints and shelf cleats.
 
 ![Doors and shelves configuration](docs/doors-and-shelves.png)
 ![Drawer configuration](docs/drawers.png)
